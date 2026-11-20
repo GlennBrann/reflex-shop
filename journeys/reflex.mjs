@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const BINARY = path.resolve(here, '../ReflexKit/.build/debug/reflex');
+const BINARY = path.resolve(here, '../ios/ReflexKit/.build/debug/reflex');
 const TIMEOUT_MS = 3000;
 
 export class Reflex {

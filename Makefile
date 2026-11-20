@@ -3,60 +3,71 @@
 # The same targets run in CI (.github/workflows/ci.yml), so "works on my machine"
 # and "works in CI" mean the same thing.
 
-SIM_LOG_PREDICATE := subsystem == "dev.reflexarch.shop"
-BUNDLE_ID := dev.reflexarch.shop
-# Which simulator to use. "booted" picks a booted one; with several booted, pass a
-# name or UDID instead, e.g.  make test-sim SIM="iPhone 17"
+IOS_BUNDLE_ID := dev.reflexarch.shop
+IOS_LOG_PREDICATE := subsystem == "dev.reflexarch.shop"
+# Which iOS simulator to use. "booted" picks a booted one; with several booted, pass a
+# name or UDID instead, e.g.  make ios-test-sim SIM="iPhone 17"
 SIM ?= booted
+# Which platform `make cli` / `make connect` drive: ios or android.
+PLATFORM ?= ios
 
 .DEFAULT_GOAL := help
-.PHONY: help project open test test-swift test-journeys test-sim cli connect build-cli build-app run logs deeplink
+.PHONY: help test cli connect \
+	ios-project ios-open ios-build ios-run ios-test-swift test-journeys-ios ios-test-sim ios-logs ios-deeplink ios-cli-build
 
 help: ## List the available commands
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  \033[1m%-22s\033[0m %s\n", $$1, $$2}'
 
-project: ## Generate App/ReflexShop.xcodeproj from App/project.yml
-	cd App && xcodegen
+# ---------------------------------------------------------------------------
+# Both platforms
+# ---------------------------------------------------------------------------
 
-open: project ## Generate the project and open it in Xcode
-	open App/ReflexShop.xcodeproj
+test: ios-test-swift test-journeys-ios ## Every headless test (no simulator or emulator). This is the PR gate.
 
-test: test-swift test-journeys ## Run every headless test (no simulator). This is the PR gate.
+cli: ## Drive a headless core interactively (PLATFORM=ios|android)
+	cd ios/ReflexKit && swift run reflex --pretty
 
-test-swift: ## Swift unit + journey tests for the core
-	cd ReflexKit && swift test
+connect: ## Drive the running app interactively (PLATFORM=ios|android)
+	cd ios/ReflexKit && swift run reflex --connect
 
-test-journeys: build-cli ## Node journey tests against the headless CLI
-	cd test-sdk && node --test
+# ---------------------------------------------------------------------------
+# iOS
+# ---------------------------------------------------------------------------
 
-test-sim: build-cli ## Relaunch the app fresh in the simulator, then run the Node journeys against it
-	@# --terminate-running-process: start from a fresh process, even if the app is open.
-	@# --reset-state: the app (Debug only) deletes its saved cart before loading.
-	xcrun simctl launch --terminate-running-process $(SIM) $(BUNDLE_ID) --reset-state > /dev/null \
-		|| (echo "Couldn't launch $(BUNDLE_ID) on '$(SIM)'. Install it first with: make run" && exit 1)
-	cd test-sdk && REFLEX_PORT=9876 node --test
+ios-project: ## Generate ios/App/ReflexShop.xcodeproj from ios/App/project.yml
+	cd ios/App && xcodegen
 
-build-cli:
-	cd ReflexKit && swift build --product reflex
+ios-open: ios-project ## Generate the Xcode project and open it
+	open ios/App/ReflexShop.xcodeproj
 
-build-app: project ## Build the iOS app for the simulator (no signing)
-	xcodebuild -project App/ReflexShop.xcodeproj -scheme ReflexShop \
+ios-test-swift: ## Swift unit + journey tests for the iOS core
+	cd ios/ReflexKit && swift test
+
+ios-cli-build:
+	cd ios/ReflexKit && swift build --product reflex
+
+test-journeys-ios: ios-cli-build ## Shared journeys against the headless iOS core
+	cd journeys && REFLEX_PLATFORM=ios node --test
+
+ios-build: ios-project ## Build the iOS app for the simulator (no signing)
+	xcodebuild -project ios/App/ReflexShop.xcodeproj -scheme ReflexShop \
 		-destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 
-run: project ## Build the app, install it on the simulator and launch it
-	xcodebuild -project App/ReflexShop.xcodeproj -scheme ReflexShop \
+ios-run: ios-project ## Build the iOS app, install it on the simulator and launch it
+	xcodebuild -project ios/App/ReflexShop.xcodeproj -scheme ReflexShop \
 		-destination 'generic/platform=iOS Simulator' -derivedDataPath .build-app -quiet build
 	xcrun simctl install $(SIM) .build-app/Build/Products/Debug-iphonesimulator/ReflexShop.app
-	xcrun simctl launch --terminate-running-process $(SIM) $(BUNDLE_ID)
+	xcrun simctl launch --terminate-running-process $(SIM) $(IOS_BUNDLE_ID)
 
-cli: ## Drive the headless core interactively
-	cd ReflexKit && swift run reflex --pretty
+ios-test-sim: ios-cli-build ## Relaunch the iOS app fresh in the simulator, then run the shared journeys against it
+	@# --terminate-running-process: start from a fresh process, even if the app is open.
+	@# --reset-state: the app (Debug only) deletes its saved cart before loading.
+	xcrun simctl launch --terminate-running-process $(SIM) $(IOS_BUNDLE_ID) --reset-state > /dev/null \
+		|| (echo "Couldn't launch $(IOS_BUNDLE_ID) on '$(SIM)'. Install it first with: make ios-run" && exit 1)
+	cd journeys && REFLEX_PLATFORM=ios REFLEX_PORT=9876 node --test
 
-connect: ## Drive the app running in the simulator interactively
-	cd ReflexKit && swift run reflex --connect
+ios-logs: ## Stream the iOS app's os.Logger output from the booted simulator
+	xcrun simctl spawn $(SIM) log stream --level debug --style compact --predicate '$(IOS_LOG_PREDICATE)'
 
-logs: ## Stream the app's os.Logger output from the booted simulator
-	xcrun simctl spawn booted log stream --level debug --style compact --predicate '$(SIM_LOG_PREDICATE)'
-
-deeplink: ## Open a deep link in the simulator, e.g. make deeplink URL=reflexshop://product/mug
-	xcrun simctl openurl booted '$(or $(URL),reflexshop://product/tee)'
+ios-deeplink: ## Open a deep link in the simulator, e.g. make ios-deeplink URL=reflexshop://product/mug
+	xcrun simctl openurl $(SIM) '$(or $(URL),reflexshop://product/tee)'

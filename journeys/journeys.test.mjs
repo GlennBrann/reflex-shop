@@ -1,10 +1,10 @@
 // Journey tests read like transcripts of a user session.
 //
-//   make test-journeys   headless (milliseconds, no simulator)
-//   make test-sim        against the app in the simulator
+//   make test-journeys-ios headless (milliseconds, no simulator)
+//   make ios-test-sim    against the app in the simulator
 //
 // Against the real app, every test shares ONE running app, so state carries over between
-// tests. `make test-sim` relaunches the app with `--reset-state` first, so a run always
+// tests. `make ios-test-sim` relaunches the app with `--reset-state` first, so a run always
 // starts on the product list with an empty cart. Each test also returns the app to the
 // product list when it's done.
 

@@ -4,7 +4,7 @@
 #              No simulator, so it's fast and stable. This is what blocks a merge.
 #   app        Proves the iOS app still compiles against Core.
 #
-# The simulator journeys (`make test-sim`) need a booted simulator with the app running.
+# The simulator journeys (`make ios-test-sim`) need a booted simulator with the app running.
 # Run them on merge to main or nightly once you have a runner set up for it.
 
 name: CI
@@ -40,4 +40,4 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Build for the simulator
-        run: make build-app
+        run: make ios-build
