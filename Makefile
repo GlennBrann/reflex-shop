@@ -43,7 +43,8 @@ help: ## List the available commands
 test: ios-test-swift android-test-unit test-journeys-ios test-journeys-android test-contract test-sdk ## Every headless test, both platforms (no simulator or emulator). This is the PR gate.
 
 test-contract: ios-cli-build android-cli ## Both headless cores must give identical answers to one script
-	cd journeys && node --test contract.test.mjs
+	@# LANG=C: a non-UTF-8 locale, so a CLI that relied on the default encoding would garble × and —.
+	cd journeys && LANG=C LC_ALL=C node --test contract.test.mjs
 
 test-sdk: ## Tests for the journey SDK itself
 	cd journeys && node --test sdk.test.mjs
@@ -120,8 +121,9 @@ android-cli: ## Build the Android `reflex` CLI (android/cli/build/install/reflex
 test-journeys-android: android-cli ## Shared journeys against the headless Android core
 	cd journeys && REFLEX_PLATFORM=android node --test journeys.test.mjs
 
-android-test-app: ## Android app unit tests, debug + release builds and lint
+android-test-app: ## Android app unit tests, debug + release builds, lint, and a check that release has no debug code
 	$(GRADLE) :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug
+	scripts/check-release-apk.sh android/app/build/outputs/apk/release/app-release-unsigned.apk
 
 android-open: ## Open the Android project in Android Studio
 	open -a "Android Studio" android

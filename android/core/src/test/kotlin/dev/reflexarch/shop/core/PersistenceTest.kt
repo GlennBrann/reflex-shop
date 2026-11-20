@@ -7,7 +7,9 @@ import dev.reflexarch.shop.fixtures.RecordingHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 // The cart survives a relaunch. "Relaunch" = build a new store on the same storage.
 // Mirrors ios/ReflexKit/Tests/ReflexCoreTests/PersistenceTests.swift.
@@ -25,6 +27,24 @@ class PersistenceTest {
         val secondLaunch = CartViewModel(CartStore(disk, runtime), RecordingHaptics(), runtime)
         assertEquals(2, secondLaunch.state.value.itemCount)
         assertEquals("$50.00", secondLaunch.state.value.total)
+    }
+
+    @Test
+    fun aFailingSaveIsLoggedAndTheCartKeepsWorking() = runTest {
+        val diskFull = object : CartPersistence {
+            override fun load(): List<CartLine> = emptyList()
+            override suspend fun save(lines: List<CartLine>) = throw IOException("No space left on device")
+        }
+        val log = RecordingLog(includePayloads = false)
+        // Foreground scope: an exception escaping a save would fail this test.
+        val store = CartStore(diskFull, ReflexRuntime(this, log))
+
+        store.add(FixtureCatalog.PRODUCTS[0], quantity = 1)
+        store.add(FixtureCatalog.PRODUCTS[1], quantity = 1)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(2, store.itemCount)
+        assertTrue(log.lines.any { it.startsWith("Error Persistence") }, "expected the failure to be logged: ${log.lines}")
     }
 
     /** The FIRST save is the slowest, so without chaining it would finish last and win. */

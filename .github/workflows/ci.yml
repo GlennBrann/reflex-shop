@@ -6,7 +6,8 @@
 #                 Android core is plain Kotlin.
 #   contract      Both CLIs answer one fixed command script; every answer must be identical.
 #   app-ios       The iOS app still builds.
-#   app-android   The Android app still builds and passes lint.
+#   app-android   The Android app (debug and release) builds and passes lint, and the release
+#                 build is checked to contain no debug-only code or permissions.
 #
 # These are the merge gate. The real-build journeys (`make ios-test-sim`,
 # `make android-test-emulator`) need a simulator or emulator and run locally.
@@ -76,7 +77,7 @@ jobs:
       - run: make ios-build
 
   app-android:
-    name: Build the Android app + lint
+    name: Build the Android app, lint, check release
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -87,4 +88,4 @@ jobs:
           java-version: 21
       - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
-      - run: cd android && ./gradlew --console=plain :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+      - run: make android-test-app

@@ -209,7 +209,7 @@ title fails it, even when no journey would notice. The contract itself is writte
 |---|---|---|
 | Unit | reducers, parsers, money, save ordering | every PR (`make test`) |
 | **Behaviour (the bulk)** | journeys through the JSON contract, plus the contract test | every PR, headless, both platforms |
-| Real builds | the same journeys on the simulator and emulator, plus deep links and rotation | locally (`make ios-test-sim`, `make android-test-emulator`) |
+| Real builds | the same journeys on the simulator and emulator | locally (`make ios-test-sim`, `make android-test-emulator`) |
 
 ---
 
@@ -229,7 +229,7 @@ title fails it, even when no journey would notice. The contract itself is writte
 | **Survives config changes** | – | the tree lives in the `Application`, not the `Activity` |
 | **Dependency injection** | constructors, no framework | constructors + an `AppContainer`, no Hilt |
 | **Build setup** | XcodeGen (`project.yml`) | Gradle Kotlin DSL + version catalog |
-| **Release hygiene** | debug socket inside `#if DEBUG` | debug socket in `src/debug`; checked absent from the release APK |
+| **Release hygiene** | debug socket inside `#if DEBUG` | debug socket in `src/debug`; CI checks the release APK has no debug code or `INTERNET` permission |
 
 ---
 

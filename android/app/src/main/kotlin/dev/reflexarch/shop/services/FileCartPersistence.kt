@@ -40,13 +40,14 @@ class FileCartPersistence(directory: File, private val log: ReflexLog) : CartPer
     }
 
     override suspend fun save(lines: List<CartLine>) = withContext(Dispatchers.IO) {
-        val stream = file.startWrite()
+        var stream: java.io.FileOutputStream? = null
         try {
+            stream = file.startWrite() // can itself fail, e.g. on a full disk
             stream.write(ReflexJson.encodeToString(serializer, lines).encodeToByteArray())
             file.finishWrite(stream)
             log.debug(LogCategory.Persistence) { "Saved cart (${lines.size} lines)" }
-        } catch (e: Exception) {
-            file.failWrite(stream)
+        } catch (e: java.io.IOException) {
+            stream?.let(file::failWrite)
             log.error(LogCategory.Persistence) { "Couldn't save cart: $e" }
         }
     }

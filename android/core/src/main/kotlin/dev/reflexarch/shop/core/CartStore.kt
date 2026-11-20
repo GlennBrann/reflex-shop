@@ -1,5 +1,6 @@
 package dev.reflexarch.shop.core
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -76,7 +77,15 @@ class CartStore(
         val previous = saveJob
         saveJob = runtime.scope.launch {
             previous?.join()
-            persistence.save(snapshot)
+            try {
+                persistence.save(snapshot)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A failed save (e.g. a full disk) must never crash the app. The cart in
+                // memory is still right, and the next change will try to save again.
+                runtime.log.error(LogCategory.Persistence) { "Couldn't save the cart: $e" }
+            }
         }
     }
 }

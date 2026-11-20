@@ -69,10 +69,8 @@ class DebugServer(
         log.info(LogCategory.Introspection) { "CLI connected" }
         try {
             client.use {
-                val reader = it.getInputStream().bufferedReader(Charsets.UTF_8)
                 val writer = it.getOutputStream().bufferedWriter(Charsets.UTF_8)
-                while (true) {
-                    val line = reader.readLine() ?: break
+                for (line in completeLines(it.getInputStream().reader(Charsets.UTF_8))) {
                     val response = oneCommandAtATime.withLock {
                         withContext(vmDispatcher) { introspector.handle(line) }
                     }
@@ -89,5 +87,27 @@ class DebugServer(
 
     companion object {
         const val DEFAULT_PORT = 9876
+
+        /**
+         * The lines that END with "\n", one at a time, as they arrive. Text after the last
+         * newline when the client disconnects is dropped, never run: a client that dies
+         * mid-command must not trigger half of what it meant. (`BufferedReader.readLine`
+         * would return that tail, so it isn't used here.) Matches the iOS DebugServer.
+         */
+        internal fun completeLines(reader: java.io.Reader): Sequence<String> = sequence {
+            val pending = StringBuilder()
+            val chunk = CharArray(4096)
+            while (true) {
+                val count = reader.read(chunk)
+                if (count < 0) return@sequence // disconnected: drop any unterminated tail
+                pending.append(chunk, 0, count)
+                var newline = pending.indexOf("\n")
+                while (newline >= 0) {
+                    yield(pending.substring(0, newline))
+                    pending.deleteRange(0, newline + 1)
+                    newline = pending.indexOf("\n")
+                }
+            }
+        }
     }
 }

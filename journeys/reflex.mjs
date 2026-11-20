@@ -141,7 +141,13 @@ export class Reflex {
  * app isn't listening yet. So a connection only counts once the app has ANSWERED a probe
  * (`help`). Poll for that condition; never a fixed sleep.
  */
-async function connectWhenReady(port, timeoutMs = 5000) {
+// How long to wait for a real build to answer. Generous on purpose: right after an install,
+// `adb shell am start -W` returns before the app is up, and the first cold start (Android
+// optimising the new code) measured 3-6 s. Waiting costs nothing when the app is ready; it
+// only delays the error message when it genuinely isn't running.
+const CONNECT_TIMEOUT_MS = 20_000;
+
+async function connectWhenReady(port, timeoutMs = CONNECT_TIMEOUT_MS) {
   const deadline = Date.now() + timeoutMs;
   let lastProblem = 'no answer';
   while (Date.now() < deadline) {

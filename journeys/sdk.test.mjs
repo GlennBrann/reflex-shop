@@ -36,3 +36,28 @@ test('connecting waits until the app answers, not just until the port accepts', 
     server.close();
   }
 });
+
+// Right after `adb install`, `am start -W` returns before the app is up, and a cold start
+// (Android optimising the new code) can take several seconds. The SDK must wait that out.
+test('connecting waits for an app that takes several seconds to start', { timeout: 30_000 }, async () => {
+  const startsAnsweringAt = Date.now() + 6000; // slower than the old 5 s budget
+  const server = createServer((socket) => {
+    if (Date.now() < startsAnsweringAt) {
+      socket.destroy(); // like adb forward while the app is still starting
+      return;
+    }
+    createInterface({ input: socket }).on('line', () => socket.write(JSON.stringify({ ok: true, screen: 'ProductList' }) + '\n'));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  process.env.REFLEX_PORT = String(server.address().port);
+  try {
+    const { Reflex } = await import('./reflex.mjs');
+    const app = await Reflex.launch();
+    assert.equal((await app.ls()).screen, 'ProductList');
+    app.close();
+  } finally {
+    delete process.env.REFLEX_PORT;
+    server.close();
+  }
+});

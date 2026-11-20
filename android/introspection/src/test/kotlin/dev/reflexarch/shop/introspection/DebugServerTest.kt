@@ -33,18 +33,25 @@ class DebugServerTest {
             val server = DebugServer(Introspector.forApp(app), main, port = 0)
             server.start(CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> failures += e }))
 
-            // Client A: one full command, then half a command, then gone.
+            // Client A: one full command, then a command WITHOUT its newline, then gone.
+            // A command only counts once its line ends (like iOS), so the unterminated one
+            // must not run, even though it's complete and valid.
             Socket("127.0.0.1", server.boundPort).use { a ->
                 a.getOutputStream().write("ls\n".toByteArray())
                 val first = a.getInputStream().bufferedReader(Charsets.UTF_8).readLine()
                 assertTrue(first.contains("\"screen\":\"ProductList\""), first)
-                a.getOutputStream().write("do selec".toByteArray())
+                a.getOutputStream().write("do selectProduct {\"id\":\"tee\"}".toByteArray())
             }
 
-            // Client B: still served normally.
+            // Client B: still served normally, and nothing from client A's half-sent line ran.
             Socket("127.0.0.1", server.boundPort).use { b ->
+                val replies = b.getInputStream().bufferedReader(Charsets.UTF_8)
+                b.getOutputStream().write("ls\n".toByteArray())
+                val stillOnList = replies.readLine()
+                assertTrue(stillOnList.contains("\"screen\":\"ProductList\""), stillOnList)
+
                 b.getOutputStream().write("do selectProduct {\"id\":\"tee\"}\n".toByteArray())
-                val reply = b.getInputStream().bufferedReader(Charsets.UTF_8).readLine()
+                val reply = replies.readLine()
                 assertTrue(reply.contains("\"screen\":\"ProductDetail\""), reply)
             }
 
