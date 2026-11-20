@@ -11,9 +11,14 @@ SIM ?= booted
 # Which platform `make cli` / `make connect` drive: ios or android.
 PLATFORM ?= ios
 
+# Android builds use the Java that ships inside Android Studio, unless you've set your own.
+export JAVA_HOME ?= /Applications/Android Studio.app/Contents/jbr/Contents/Home
+GRADLE := cd android && ./gradlew --console=plain
+
 .DEFAULT_GOAL := help
 .PHONY: help test cli connect test-contract \
-	ios-project ios-open ios-build ios-run ios-test-swift test-journeys-ios ios-test-sim ios-logs ios-deeplink ios-cli-build
+	ios-project ios-open ios-build ios-run ios-test-swift test-journeys-ios ios-test-sim ios-logs ios-deeplink ios-cli-build \
+	android-test-unit
 
 help: ## List the available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  \033[1m%-22s\033[0m %s\n", $$1, $$2}'
@@ -71,6 +76,13 @@ ios-logs: ## Stream the iOS app's os.Logger output from the booted simulator
 
 ios-deeplink: ## Open a deep link in the simulator, e.g. make ios-deeplink URL=reflexshop://product/mug
 	xcrun simctl openurl $(SIM) '$(or $(URL),reflexshop://product/tee)'
+
+# ---------------------------------------------------------------------------
+# Android
+# ---------------------------------------------------------------------------
+
+android-test-unit: ## Kotlin unit + journey tests for the Android core (plain JVM, no Android SDK needed)
+	$(GRADLE) -Preflex.jvmOnly=true test
 
 # ---------------------------------------------------------------------------
 # Cross-platform
