@@ -1,0 +1,4 @@
+<resources>
+    <!-- The window theme only matters before Compose draws; Compose's MaterialTheme does the rest. -->
+    <style name="Theme.ReflexShop" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

@@ -13,12 +13,16 @@ PLATFORM ?= ios
 
 # Android builds use the Java that ships inside Android Studio, unless you've set your own.
 export JAVA_HOME ?= /Applications/Android Studio.app/Contents/jbr/Contents/Home
+# ...and the Android SDK that Android Studio's setup wizard installed.
+export ANDROID_HOME ?= $(HOME)/Library/Android/sdk
+ADB := $(ANDROID_HOME)/platform-tools/adb
+EMULATOR := $(ANDROID_HOME)/emulator/emulator
 GRADLE := cd android && ./gradlew --console=plain
 
 .DEFAULT_GOAL := help
 .PHONY: help test cli connect test-contract \
 	ios-project ios-open ios-build ios-run ios-test-swift test-journeys-ios ios-test-sim ios-logs ios-deeplink ios-cli-build \
-	android-test-unit android-cli test-journeys-android
+	android-test-unit android-cli test-journeys-android android-test-app
 
 help: ## List the available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  \033[1m%-22s\033[0m %s\n", $$1, $$2}'
@@ -100,6 +104,9 @@ android-test-unit: ## Kotlin unit + journey tests for the Android core (plain JV
 
 test-contract: ios-cli-build android-cli ## Both headless cores must give identical answers to one script
 	cd journeys && node --test contract.test.mjs
+
+android-test-app: ## Android app unit tests, debug + release builds and lint
+	$(GRADLE) :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug
 
 android-cli: ## Build the Android `reflex` CLI (android/cli/build/install/reflex/bin/reflex)
 	$(GRADLE) -q -Preflex.jvmOnly=true :cli:installDist

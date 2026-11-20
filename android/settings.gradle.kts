@@ -28,3 +28,8 @@ dependencyResolutionManagement {
 rootProject.name = "reflex-shop-android"
 
 include(":core", ":introspection", ":fixtures", ":cli")
+
+// The Android app needs the Android SDK; everything above doesn't.
+if (providers.gradleProperty("reflex.jvmOnly").orNull != "true") {
+    include(":app")
+}

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The success haptic after adding to cart and placing an order. A normal permission. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application
+        android:name=".ReflexShopApplication"
+        android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
+        tools:targetApi="33"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ReflexShop">
+
+        <!-- singleTop: a deep link while the app is open goes to onNewIntent instead of
+             stacking a second copy of the screen. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- reflexshop://product/<id> and reflexshop://cart (parsed in Core: DeepLink.kt) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="reflexshop" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
