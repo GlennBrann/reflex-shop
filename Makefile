@@ -28,7 +28,7 @@ ANDROID_LOG_TAGS := ReflexShop/ViewModel:V ReflexShop/Navigation:V ReflexShop/Ca
 	ReflexShop/Persistence:V ReflexShop/Network:V ReflexShop/Introspection:V
 
 .DEFAULT_GOAL := help
-.PHONY: help test cli connect test-contract \
+.PHONY: help test cli connect test-contract test-sdk \
 	ios-project ios-open ios-build ios-run ios-test-swift ios-cli-build test-journeys-ios ios-test-sim ios-logs ios-deeplink \
 	android-test-unit android-cli test-journeys-android android-test-app android-open android-emulator android-run \
 	android-test-emulator android-logs android-deeplink
@@ -40,10 +40,13 @@ help: ## List the available commands
 # Both platforms
 # ---------------------------------------------------------------------------
 
-test: ios-test-swift android-test-unit test-journeys-ios test-journeys-android test-contract ## Every headless test, both platforms (no simulator or emulator). This is the PR gate.
+test: ios-test-swift android-test-unit test-journeys-ios test-journeys-android test-contract test-sdk ## Every headless test, both platforms (no simulator or emulator). This is the PR gate.
 
 test-contract: ios-cli-build android-cli ## Both headless cores must give identical answers to one script
 	cd journeys && node --test contract.test.mjs
+
+test-sdk: ## Tests for the journey SDK itself
+	cd journeys && node --test sdk.test.mjs
 
 cli: ## Drive a headless core interactively (PLATFORM=ios|android)
 ifeq ($(PLATFORM),android)

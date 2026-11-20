@@ -1,217 +1,269 @@
-# Reflex Shop — learn the Reflex mobile architecture
+# Reflex Shop
 
-A small but real iOS app (product list → product detail → cart) built the way Shopify describes in
-[Reflex](https://shopify.engineering/reflex), plus the everyday practices of a modern Swift app:
-structured logging, persistence, deep links, previews, accessibility, tests and CI.
+[![CI](https://github.com/GlennBrann/reflex-shop/actions/workflows/ci.yml/badge.svg)](https://github.com/GlennBrann/reflex-shop/actions/workflows/ci.yml)
 
-> **The one-sentence version:** all logic lives in a UI-free Core; every screen is "actions in,
-> state out"; every screen can describe itself as JSON; so a CLI (or a test, or an AI agent) can
-> drive the whole app — headless or on a real device — without touching a single View.
+The same small store app, built twice: once for **iOS in Swift and SwiftUI**, once for
+**Android in Kotlin and Jetpack Compose**. Both follow the mobile architecture Shopify
+describes in [**Reflex**](https://shopify.engineering/reflex).
+
+**One journey test file passes against both apps.** It runs headless in milliseconds, or
+against the real builds in the iOS simulator and the Android emulator. A second test feeds
+one script of commands to both apps and requires **identical answers**.
+
+> An independent learning project based on Shopify Engineering's article. It isn't
+> affiliated with or endorsed by Shopify.
+
+| | Product list | Product detail | Cart |
+|---|---|---|---|
+| **iOS** (SwiftUI) | <img src="docs/images/ios-list.png" width="200" alt="iOS product list"> | <img src="docs/images/ios-detail.png" width="200" alt="iOS product detail"> | <img src="docs/images/ios-cart.png" width="200" alt="iOS cart"> |
+| **Android** (Compose) | <img src="docs/images/android-list.png" width="200" alt="Android product list"> | <img src="docs/images/android-detail.png" width="200" alt="Android product detail"> | <img src="docs/images/android-cart.png" width="200" alt="Android cart"> |
+
+Both rows were driven into the same state by the same CLI commands, not by tapping.
+
+---
+
+## The idea in one paragraph
+
+All of an app's logic lives in a **Core with no UI**. Every screen is **actions in, state
+out**. Every screen can **describe itself as JSON**: its name, its state, and what you can
+do. A small **CLI** speaks that JSON, so a test, a script or an AI agent can drive the
+whole app without touching a view. The headless core works the same way as a real device
+build, through the same line protocol. Since the contract is the same on both platforms,
+**the tests are too**.
 
 ```
-ReflexArch/
-├── Makefile                         everyday commands (`make` lists them)
-├── .github/workflows/ci.yml         headless tests on every PR + app build
-├── ios/ReflexKit/                   Swift package (builds & tests on macOS — no simulator)
-│   ├── Sources/ReflexCore/          ① Core: ViewModels, navigation, deep links, logging. No UI.
-│   ├── Sources/ReflexIntrospection/ ③ JSON nodes, `ls`/`do` protocol, debug socket
-│   ├── Sources/ReflexFixtures/      fake services for CLI, tests and SwiftUI previews
-│   ├── Sources/reflex/              ④ the CLI
-│   └── Tests/                       Swift Testing: reducers, deep links, persistence, journeys
-├── ios/App/                         the iOS app (the "Mobile" layer)
-│   ├── project.yml                  XcodeGen spec — the .xcodeproj is generated from this
-│   └── Sources/
-│       ├── App/                     composition root (ReflexShopApp) + RootView
-│       ├── Screens/                 one SwiftUI view per screen, each with previews
-│       ├── Services/                real implementations of Core's protocols
-│       └── Preview/                 fixture-backed preview data (Debug only)
-└── journeys/                        cross-transport journey tests (precondition / do)
+                         ┌─────────────── one journey file ───────────────┐
+                         ▼                                                ▼
+                 reflex CLI (Swift)                               reflex CLI (Kotlin)
+             ┌─────────┴─────────┐                            ┌─────────┴─────────┐
+        headless core     iOS simulator app             headless core     Android emulator app
+        (macOS, ~ms)      (debug socket :9876)          (any JVM, ~ms)    (debug socket via adb :9877)
 ```
 
 ---
 
 ## Quick start
 
-```bash
-make ios-open          # generate the Xcode project and open it, then ⌘R
-```
+**You need:** macOS, Xcode with [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+(`brew install xcodegen`), Android Studio (run its setup wizard once; it brings Java and
+the Android SDK), and Node 20+.
 
 ```bash
-make test          # every headless test: Swift + Node journeys (~seconds, no simulator)
+make test
 ```
+
+That's every headless test for both platforms: Swift and Kotlin unit tests, the shared
+journeys against each core, and the contract test. No simulator or emulator, a few
+seconds.
 
 ```bash
-make cli           # drive the headless core: type ls, do selectProduct {"id":"tee"}, …
+make cli PLATFORM=android
 ```
 
-With the app running in the simulator:
+That drives the Android core in your terminal. `PLATFORM=ios` drives the Swift one. Then type:
 
-```bash
-make connect       # same commands, but they move the real app
+```
+ls
+do selectProduct {"id":"tee"}
+do increment
+do addToCart
+do selectTab {"tab":"cart"}
+do checkout
+do goBack          ← refused: shows you what *is* available here
 ```
 
-```bash
-make ios-logs          # stream the app's os.Logger output
-```
+**Run the real apps and drive them from the terminal:**
 
-```bash
-make ios-deeplink URL=reflexshop://product/mug
-```
-
-```bash
-make ios-test-sim      # relaunch the app fresh (empty cart), then run the Node journeys against it
-```
-
-`make ios-run` builds the app, installs it on the simulator and launches it, with no Xcode needed.
-With several simulators booted, choose one: `make ios-test-sim SIM="iPhone 17"`.
+| | iOS | Android |
+|---|---|---|
+| Open the IDE | `make ios-open` | `make android-open` |
+| Build, install, launch | `make ios-run` | `make android-emulator` then `make android-run` |
+| Drive it from the terminal | `make connect` | `make connect PLATFORM=android` |
+| Run the shared journeys on it | `make ios-test-sim` | `make android-test-emulator` |
+| Stream its logs | `make ios-logs` | `make android-logs` |
+| Fire a deep link | `make ios-deeplink URL=reflexshop://product/mug` | `make android-deeplink URL=reflexshop://product/mug` |
 
 Run `make` on its own to list every command.
 
 ---
 
-## The four Reflex pillars, and where to read them
-
-### ① Core module with no UI — `ReflexKit/Sources/ReflexCore`
-Everything except views lives here. Core *declares* what it needs from the outside world as
-protocols ([Services.swift](ios/ReflexKit/Sources/ReflexCore/Services.swift)). Implementations are
-passed in through constructors: **plain dependency inversion, no DI framework.**
-
-| Core needs… | iOS app provides ([App/Sources/Services](ios/App/Sources/Services)) | CLI, tests & previews use ([Fixtures.swift](ios/ReflexKit/Sources/ReflexFixtures/Fixtures.swift)) |
-|---|---|---|
-| `CatalogService` | `DemoCatalogService` (700 ms pretend network) | `FixtureCatalog(.standard / .empty / .failing / .flaky)` |
-| `Haptics` | `DeviceHaptics` (UIKit) | `RecordingHaptics` |
-| `CartPersistence` | `FileCartPersistence` (JSON in Application Support) | `InMemoryCartPersistence`, or none |
-
-The single place real implementations are picked is
-[ReflexShopApp.swift](ios/App/Sources/App/ReflexShopApp.swift), the *composition root*.
-Proof that Core is UI-free: `swift test` builds and runs it **on macOS**.
-
-### ② Strict ViewModel contract — [ViewModel.swift](ios/ReflexKit/Sources/ReflexCore/ViewModel.swift)
-Each screen has the same Elm-style shape. Read
-[ProductList.swift](ios/ReflexKit/Sources/ReflexCore/Screens/ProductList.swift) top to bottom:
-
-| Piece | Role | Example |
-|---|---|---|
-| `State` | everything the screen shows; Views read only this | `isLoading`, `rows`, `errorMessage`, `emptyMessage` |
-| `Action` | **public** surface: View *and* CLI call `send(_:)` | `.retry`, `.selectProduct(id:)` |
-| `Message` | **internal** surface: wrapped actions, service results, navigation | `.view(action)`, `.loaded(result)`, `.deepLinked(productID:)` |
-| `update(&state, message) -> [Effect]` | the reducer, the **only** place state changes; pure | |
-| `Effect` + `perform` | side effects through injected services; results come back as Messages | `.fetchProducts` → `.loaded(...)` |
+## Repo map
 
 ```
-tap / CLI ──send(Action)──▶ update(state, .view(action)) ──▶ [Effect] ──perform──▶ services
-     ▲                              │                                               │
-     └──────── View re-renders ◀── state ◀── update(state, .loaded(result)) ◀──────┘
+reflex-shop/
+├── docs/contract.md            THE CONTRACT: what both apps must answer, exactly
+├── journeys/                   the shared tests (Node, no dependencies)
+│   ├── journeys.test.mjs       one journey file, any platform, headless or real build
+│   ├── contract.test.mjs       both cores, one script, identical answers
+│   └── reflex.mjs              the tiny test SDK: precondition / do
+├── ios/
+│   ├── ReflexKit/              Swift package: Core, Introspection, Fixtures, the `reflex` CLI
+│   └── App/                    SwiftUI app + real services (project generated by XcodeGen)
+├── android/
+│   ├── core/                   Kotlin, plain JVM: Core (no android.* imports at all)
+│   ├── introspection/          Kotlin, plain JVM: nodes, line protocol, debug socket
+│   ├── fixtures/               Kotlin, plain JVM: fake services
+│   ├── cli/                    Kotlin, plain JVM: the `reflex` CLI
+│   └── app/                    Compose app + real services (debug-only code in src/debug)
+└── Makefile                    every command, used locally and in CI
 ```
 
-**"Anything visible goes in state"** is stricter than it sounds. The detail screen's −/+ buttons
-are disabled at 1 and 10, and that is visible, so `canDecrement`/`canIncrement` live in
-`ProductDetailState`. The View never re-implements the rule, and the CLI can see it.
+---
 
-Navigation is **state in Core** too ([ProductsStack.swift](ios/ReflexKit/Sources/ReflexCore/Navigation/ProductsStack.swift),
-[AppRoot.swift](ios/ReflexKit/Sources/ReflexCore/Navigation/AppRoot.swift)). SwiftUI's `NavigationStack`
-just renders `stack.path`.
+## The four pillars, on both platforms
 
-### ③ ViewModel introspection — `ReflexKit/Sources/ReflexIntrospection`
-[Nodes.swift](ios/ReflexKit/Sources/ReflexIntrospection/Nodes.swift) gives each ViewModel a JSON node:
-`name`, `state`, `actions` (each just calls `send`) and `child`. Follow `child` from the root to find
-the **focused** screen. Navigators **lend** actions to it: the stack lends `goBack`, and the tabs lend
-`selectTab` and `openURL`. Typed inputs are validated *before* reaching the ViewModel.
+### ① A Core with no UI
+Everything except views lives in Core, which declares what it needs from the outside world
+as interfaces. Implementations come in through constructors. That's plain dependency
+inversion, with no DI framework.
 
-### ④ The CLI — [main.swift](ios/ReflexKit/Sources/reflex/main.swift)
-One protocol, two transports. Headless (`make cli`) builds the real `AppRoot` in-process with
-fixtures. Real build (`make connect`) talks to [DebugServer.swift](ios/ReflexKit/Sources/ReflexIntrospection/DebugServer.swift),
-a localhost socket the app starts only in Debug.
+| Core needs… | iOS app provides | Android app provides | CLI, tests and previews use |
+|---|---|---|---|
+| a catalog | `DemoCatalogService` (700 ms pretend network) | `DemoCatalogService` (same) | `FixtureCatalog(standard / empty / failing / flaky)` |
+| haptics | `DeviceHaptics` (UIKit) | `DeviceHaptics` (Vibrator) | `RecordingHaptics` |
+| cart storage | `FileCartPersistence` (actor, atomic writes) | `FileCartPersistence` (`AtomicFile`) | `InMemoryCartPersistence` |
+| logging | `os.Logger` | `LogcatReflexLog` (Logcat + system trace) | stderr with `--verbose`, or nothing |
+
+**Proof it's UI-free:** the Swift core builds and tests on macOS (`swift test`). The Kotlin
+core builds and tests on a Linux CI runner with no Android SDK installed.
+
+### ② One ViewModel shape
+Every screen has the same five parts. Read
+[`ProductList.swift`](ios/ReflexKit/Sources/ReflexCore/Screens/ProductList.swift) and
+[`ProductList.kt`](android/core/src/main/kotlin/dev/reflexarch/shop/core/screens/ProductList.kt)
+side by side:
+
+| Piece | Role |
+|---|---|
+| **State** | everything the screen shows; views read only this |
+| **Action** | the *public* surface: the view and the CLI both call `send(action)` |
+| **Message** | the *internal* surface: wrapped actions, service results, navigation events |
+| **update** | the reducer, the *only* place state changes; pure, returns the new state plus effects |
+| **Effect** | side effects run through injected services; results come back as Messages |
+
+"Anything visible goes in state" is stricter than it sounds. The − and + buttons are
+disabled at 1 and 10, and that's visible, so `canDecrement` and `canIncrement` live in
+state. Neither UI re-implements the rule, and the CLI can see it.
+
+**Navigation is state too.** SwiftUI's `NavigationStack` and Compose's Navigation 3
+`NavDisplay` just render `ProductsStack.path`. That's why deep links are a few lines, and
+why the CLI can reach every screen.
+
+### ③ Every screen describes itself as JSON
+Each ViewModel produces a **node**: `name`, `state` (as JSON), `actions` (each just calls
+`send`) and `child`. Follow `child` from the root to find the screen on top. Navigators
+**lend** actions to the screen on top: the stack lends `goBack`, the tabs lend `selectTab`
+and `openURL`. Inputs are decoded and validated *before* they reach a ViewModel. See
+[`Nodes.swift`](ios/ReflexKit/Sources/ReflexIntrospection/Nodes.swift) and
+[`Nodes.kt`](android/introspection/src/main/kotlin/dev/reflexarch/shop/introspection/Nodes.kt).
+
+### ④ A CLI that drives it
+`ls`, `do <action> [json]`, `tree`. The output is one line of JSON per command, with no
+colours or spinners: it's built for scripts and agents first. In **headless** mode the CLI
+builds the real app tree in-process with fixtures. With `--connect` it talks to a
+localhost socket inside the running app, which exists in debug builds only.
+
+### Swift ↔ Kotlin at a glance
+
+| Concept | iOS (Swift) | Android (Kotlin) |
+|---|---|---|
+| Observable state | `@Observable` + `private(set) var state` | `StateFlow<State>` |
+| Actions, messages, effects | `enum` with associated values | `sealed interface` |
+| One-thread confinement | `@MainActor` | everything on `Dispatchers.Main` (one thread in the CLI) |
+| Effects | `Task { await perform(effect) }` | `scope.launch { perform(effect) }` |
+| State JSON | `Encodable` + `JSONEncoder`, hidden fields via `CodingKeys` | `@Serializable`, hidden fields via `@Transient` |
+| Navigation | `NavigationStack(path:)` | Navigation 3 `NavDisplay(backStack)` |
+| Debug-only code | `#if DEBUG` | a `src/debug` source set (release doesn't even depend on it) |
+| Composition root | `ReflexShopApp.init` | `AppContainer` in the `Application` |
+| Logging | `os.Logger`, privacy via `.private` | `ReflexLog` → Logcat; payloads only in debug builds |
+| Effect timing | `OSSignposter` (Instruments) | `Trace` async sections (Perfetto) |
+| Unit tests | Swift Testing | JUnit 6 + `kotlinx-coroutines-test` |
 
 ---
 
-## Modern app practices in this repo
+## Testing: two proofs
 
-### Logging with `os.Logger` — [Log.swift](ios/ReflexKit/Sources/ReflexCore/Log.swift)
-- **One subsystem, one category per area:** `dev.reflexarch.shop` with `ViewModel`, `Navigation`,
-  `Cart`, `Persistence`, `Network` and `Introspection`. In Xcode's console, filter by
-  subsystem or category. In a terminal, run `make ios-logs`.
-- **Levels have meanings:** `.debug` for detail (messages, state), `.info` for the session's story
-  (actions, navigation, requests), `.notice` for noteworthy events, `.error` for failures. Debug
-  logs aren't kept on device, so chatty logging is cheap.
-- **Privacy by default:** interpolated values show as `<private>` unless marked `.public`. The
-  rule here: case names, product IDs and counts are public, and anything a user typed stays private.
-- **Logged once, in the base class:** `ViewModel.send` and `dispatch` log every action,
-  message and state change, so every screen gets logging without writing any. State is logged as
-  the same JSON the CLI sees.
-- **Signposts:** every Effect is an `OSSignposter` interval. Profile with Instruments →
-  *Points of Interest* to see how long each fetch or save took.
-- **Why not `print`:** the CLI's stdout is a protocol, with one JSON line per command. Logging there
-  would corrupt it. Unified logging keeps diagnostics on a separate channel.
+**1. The apps behave the same.** [`journeys.test.mjs`](journeys/journeys.test.mjs) reads
+like a transcript of a user session:
 
-### Persistence through a protocol — [CartStore.swift](ios/ReflexKit/Sources/ReflexCore/CartStore.swift)
-The cart survives relaunch. Core only knows `CartPersistence`; the app saves JSON with an `actor`
-([FileCartPersistence.swift](ios/App/Sources/Services/FileCartPersistence.swift)) using atomic writes.
-Saves are chained so a slow, older save can never overwrite a newer cart. There's a test for exactly
-that in [PersistenceTests.swift](ios/ReflexKit/Tests/ReflexCoreTests/PersistenceTests.swift).
-SwiftData would also work, but it would put a persistence framework's model types into Core.
+```js
+await app.precondition('ProductList', (s) => !s.isLoading && s.rows.length > 0);
+await app.do('selectProduct', { id: first.id }, (_, n) => n.screen === 'ProductDetail');
+await app.do('increment', undefined, (s) => s.quantity === 2);
+await app.do('addToCart', undefined, (s) => s.confirmation === `Added 2 × ${first.title} to cart`);
+```
 
-### Deep links — [DeepLink.swift](ios/ReflexKit/Sources/ReflexCore/Navigation/DeepLink.swift)
-`reflexshop://product/<id>` and `reflexshop://cart`. Because navigation is state, a deep link
-is a few lines of state changes in `AppRoot.open`. A link that arrives while the catalog is still
-loading is remembered and opened when it loads. That rule is a pure reducer case, unit-tested
-without a device. The CLI can fire links too: `do openURL {"url":"reflexshop://cart"}`.
+The file has no platform branches. Two environment variables choose what it runs
+against: `REFLEX_PLATFORM=ios|android` picks the platform, and `REFLEX_PORT` (if set)
+switches from headless to a real build. `precondition` and `do` poll for the expected state
+and fail with the last state they saw, so there are no sleeps.
 
-### SwiftUI previews fed by fixtures — [PreviewData.swift](ios/App/Sources/Preview/PreviewData.swift)
-Every screen file ends with `#Preview`s: loaded, loading, network error, empty, cart with items.
-Each state is one fixture argument away, with no network and no mocks. They're the same fixtures the
-CLI and tests use, and they're compiled only in Debug.
+**2. The apps answer the same.** [`contract.test.mjs`](journeys/contract.test.mjs) feeds
+one script of commands to both headless CLIs. The script covers every screen, every
+action, every error shape, `tree`, `help` and the JSON-command form, and every response
+must be **deep-equal**. A renamed field, a `null` instead of a missing key, or a reworded
+title fails it, even when no journey would notice. The contract itself is written down in
+[`docs/contract.md`](docs/contract.md).
 
-### Accessibility
-A system `Stepper` for quantity, so VoiceOver gets "adjustable" behaviour for free. Cart rows are
-combined into one VoiceOver element. Decorative chevrons are hidden. Confirmations ("Added 2 × …",
-"Order placed") are announced with `AccessibilityNotification.Announcement`.
-
-### Swift 6 concurrency
-Strict concurrency is on. UI-facing types are `@MainActor`; disk I/O happens in an `actor`;
-services are `Sendable` protocols; `@Observable` drives SwiftUI with no Combine.
-
-### Project and tooling
-- **Generated project:** `ios/App/project.yml` → `make ios-project`. No merge conflicts in `.pbxproj`, and
-  every setting has a comment explaining it.
-- **`Makefile`:** one name for every task, used both locally and in CI.
-- **CI** ([ci.yml](.github/workflows/ci.yml)): headless tests gate every PR (fast and stable), and
-  a second job proves the app still compiles. Simulator journeys are a later stage.
+| Layer | What | Where it runs |
+|---|---|---|
+| Unit | reducers, parsers, money, save ordering | every PR (`make test`) |
+| **Behaviour (the bulk)** | journeys through the JSON contract, plus the contract test | every PR, headless, both platforms |
+| Real builds | the same journeys on the simulator and emulator, plus deep links and rotation | locally (`make ios-test-sim`, `make android-test-emulator`) |
 
 ---
 
-## Testing: the "trophy"
-- **Few unit tests:** [ReducerTests.swift](ios/ReflexKit/Tests/ReflexCoreTests/ReducerTests.swift),
-  [DeepLinkTests.swift](ios/ReflexKit/Tests/ReflexCoreTests/DeepLinkTests.swift). Reducers and parsers are pure, so they're trivial to test.
-- **Lots of behaviour tests through the contract:** [JourneyTests.swift](ios/ReflexKit/Tests/ReflexCoreTests/JourneyTests.swift)
-  and [journeys.test.mjs](journeys/journeys.test.mjs). They read like transcripts, and the same file
-  runs headless or against the simulator.
-- `precondition` / `do` in [reflex.mjs](journeys/reflex.mjs) **poll** for the expected state and fail
-  with the last state seen. There are no sleeps.
+## Modern app practices, on each platform
+
+| Practice | iOS | Android |
+|---|---|---|
+| **Structured logging** | `os.Logger`, one subsystem, a category per area, privacy markers | `ReflexLog` interface in Core → Logcat tags `ReflexShop/<Category>` |
+| **Performance tracing** | every Effect is an `OSSignposter` interval | every Effect is a `Trace` async section |
+| **Persistence** | cart in Application Support via an `actor` and atomic writes | cart in `filesDir` via `AtomicFile`; saves on `Dispatchers.IO` |
+| **Ordered saves** | each save waits for the previous one | same; tested with a deliberately slow first save |
+| **Deep links** | `reflexshop://` URL scheme, `.onOpenURL` | intent filter, `singleTop`, `onNewIntent` |
+| **System back** | – | Core decides (`handleBack`); predictive back-to-home still works |
+| **Previews** | `#Preview` for every state, fed by fixtures | `@Preview` for every state, fed by fixtures |
+| **Accessibility** | system `Stepper`, combined rows, spoken confirmations | content descriptions, merged rows, polite live regions, click labels |
+| **Concurrency** | Swift 6 strict concurrency | structured coroutines, one-thread state |
+| **Survives config changes** | – | the tree lives in the `Application`, not the `Activity` |
+| **Dependency injection** | constructors, no framework | constructors + an `AppContainer`, no Hilt |
+| **Build setup** | XcodeGen (`project.yml`) | Gradle Kotlin DSL + version catalog |
+| **Release hygiene** | debug socket inside `#if DEBUG` | debug socket in `src/debug`; checked absent from the release APK |
 
 ---
 
-## Exercises (do them in order)
+## Exercises
 
-1. **Trace one tap.** Run the app from Xcode and type `ProductDetailViewModel` into the console
-   filter. Tap "Add to cart", then run `do addToCart` from `make connect`. You'll see identical log lines.
-2. **Add an action, test first.** Add `case clear` to `CartAction`. Write the journey test first and
-   run it headless (it fails with "not available on Cart"). Then add the reducer case, the effect,
-   one line in `Nodes.swift`, and finally the button in `CartView`.
-3. **Add a deep link.** Support `reflexshop://cart/checkout`. Parse it in `DeepLink`, handle it in
-   `AppRoot.open`, add rows to the table in `DeepLinkTests`, then try `make ios-deeplink`.
-4. **Add pull-to-refresh.** `.refreshable` wants an `async` closure, but `send` is synchronous.
-   How do you let the spinner wait for the reload to finish without putting `EffectTracker` in the View?
-5. **Profile an effect.** Run the app with Instruments (⌘I) using the *Points of Interest* instrument.
-   Find the `ProductListViewModel.fetchProducts` interval. Then raise `DemoCatalogService`'s latency and watch it grow.
-6. **Let an agent drive.** Ask an AI agent to "use `make cli` to buy the cheapest product and report
-   the total". It only needs `ls` and `do`.
+1. **Trace one tap on both platforms.** Put a breakpoint in `update` of
+   `ProductDetailViewModel` in Xcode and in Android Studio. Tap "Add to cart", then run
+   `do addToCart` from `make connect`. Same line, both ways.
+2. **Watch the contract catch drift.** Change one action title in
+   `android/introspection/.../Nodes.kt`, run `make test-contract`, and read the failure.
+   Then change it back.
+3. **Add an action to both apps, test first.** Add `clear` to the cart. Write the journey
+   first (it fails with "not available on Cart"), then implement it in Swift and Kotlin
+   until the journey **and** the contract test pass.
+4. **Add a deep link.** Support `reflexshop://cart/checkout`. Parse it in both
+   `DeepLink`s, add rows to both deep-link tests, and try it with `make android-deeplink`.
+5. **Profile an effect.** Record a trace (Instruments' *Points of Interest* on iOS, Android
+   Studio's profiler on Android) and find the `ProductListViewModel.FetchProducts` interval.
+6. **Let an agent drive.** Ask an AI agent to "use `make cli PLATFORM=android` to buy the
+   cheapest product and report the total". It only needs `ls` and `do`.
 
 ## Simplifications vs. Shopify's version
-- The input schema is hand-written (`static let schema`). Shopify generates it with an `@IntrospectionInput` macro.
-- Nodes are hand-written extensions. Shopify notes they can be generated by a macro.
-- `EffectTracker` is a simple global counter used to know when an action has settled.
-- iOS only. An Android version would implement the same contract in Kotlin, and `journeys.test.mjs` would run unchanged against it.
+
+- Input schemas and introspection nodes are written by hand; Shopify generates them with
+  macros and annotations.
+- Effect tracking is a simple counter, used to know when an action has settled.
 - The test SDK uses Node's built-in runner instead of Bun, so there's nothing to install.
-- The network is pretend, and prices in the saved cart aren't re-checked on launch.
-- User-facing strings live in Core's state as English text. Localizing would mean using `String(localized:)` in Core with a string catalog.
+- The network is pretend, and prices in a saved cart aren't re-checked on launch.
+- User-facing strings live in Core state as English text; localizing would need string
+  resources on both sides.
+- Simulator and emulator journeys run locally, not in CI.
+
+## Credits and license
+
+Architecture from [Reflex](https://shopify.engineering/reflex) by Shopify Engineering.
+This is an independent learning project, not affiliated with Shopify.
+Code released under the [MIT License](LICENSE).

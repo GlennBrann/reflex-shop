@@ -134,28 +134,61 @@ export class Reflex {
 
 /**
  * Connect to the app's debug server, retrying while it starts up.
- * `make test-sim` relaunches the app just before the tests, so the first attempts can
- * land before the server is listening. Poll for the condition, never a fixed sleep.
+ *
+ * `make ios-test-sim` / `make android-test-emulator` relaunch the app just before the tests,
+ * so the first attempts can land before the server is listening. "Connected" isn't enough:
+ * through `adb forward` the host port ALWAYS accepts, and adb drops the connection if the
+ * app isn't listening yet. So a connection only counts once the app has ANSWERED a probe
+ * (`help`). Poll for that condition; never a fixed sleep.
  */
 async function connectWhenReady(port, timeoutMs = 5000) {
   const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    try {
-      return await new Promise((resolve, reject) => {
-        const socket = createConnection({ host: '127.0.0.1', port });
-        socket.once('connect', () => resolve(socket)).once('error', reject);
-      });
-    } catch (error) {
-      if (error.code !== 'ECONNREFUSED' || Date.now() >= deadline) {
-        throw new Error(
-          `Couldn't reach the app on 127.0.0.1:${port} (${error.code}).\n` +
-          `  Is Reflex Shop running in the simulator, as a Debug build?\n` +
-          `  Start it with ⌘R in Xcode or \`make run\`, or use \`make test-sim\`, which relaunches it for you.`
-        );
-      }
-      await new Promise((r) => setTimeout(r, 100));
+  let lastProblem = 'no answer';
+  while (Date.now() < deadline) {
+    const socket = await tryConnect(port).catch((error) => {
+      lastProblem = error.code ?? error.message;
+      return null;
+    });
+    if (socket) {
+      if (await answers(socket)) return socket;
+      lastProblem = 'connection dropped before the app answered';
+      socket.destroy();
     }
+    await new Promise((r) => setTimeout(r, 100));
   }
+  throw new Error(
+    `Couldn't reach the app on 127.0.0.1:${port} (${lastProblem}).\n` +
+    `  Is Reflex Shop running as a Debug build?\n` +
+    `  iOS: make ios-run, or make ios-test-sim (relaunches it).  Android: make android-run, or make android-test-emulator.`
+  );
+}
+
+function tryConnect(port) {
+  return new Promise((resolve, reject) => {
+    const socket = createConnection({ host: '127.0.0.1', port });
+    socket.once('connect', () => resolve(socket)).once('error', reject);
+  });
+}
+
+/** Sends `help` and resolves true once a full reply line arrives, false if the socket closes. */
+function answers(socket, timeoutMs = 1000) {
+  return new Promise((resolve) => {
+    let buffered = '';
+    const finish = (ok) => {
+      clearTimeout(timer);
+      socket.off('data', onData).off('close', onClose).off('error', onClose);
+      socket.pause(); // hand the socket over to Reflex's line reader without losing data
+      resolve(ok);
+    };
+    const onData = (chunk) => {
+      buffered += chunk.toString('utf8');
+      if (buffered.includes('\n')) finish(true);
+    };
+    const onClose = () => finish(false);
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    socket.on('data', onData).once('close', onClose).once('error', onClose);
+    socket.write('help\n');
+  });
 }
 
 /**

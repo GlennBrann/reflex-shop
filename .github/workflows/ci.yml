@@ -1,11 +1,15 @@
-# Two jobs, mirroring the Reflex testing trophy:
+# Mirrors the Reflex testing trophy:
 #
-#   gate       Every push and PR. Headless only: unit tests plus the behaviour journeys.
-#              No simulator, so it's fast and stable. This is what blocks a merge.
-#   app        Proves the iOS app still compiles against Core.
+#   core-ios      Swift unit + journey tests, then the shared journeys against the iOS CLI.
+#   core-android  Kotlin unit + journey tests, then the shared journeys against the Android
+#                 CLI, on a plain Linux runner with NO Android SDK. That's the proof the
+#                 Android core is plain Kotlin.
+#   contract      Both CLIs answer one fixed command script; every answer must be identical.
+#   app-ios       The iOS app still builds.
+#   app-android   The Android app still builds and passes lint.
 #
-# The simulator journeys (`make ios-test-sim`) need a booted simulator with the app running.
-# Run them on merge to main or nightly once you have a runner set up for it.
+# These are the merge gate. The real-build journeys (`make ios-test-sim`,
+# `make android-test-emulator`) need a simulator or emulator and run locally.
 
 name: CI
 
@@ -19,8 +23,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  gate:
-    name: Core + behaviour tests (headless)
+  core-ios:
+    name: iOS core + journeys (headless)
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -28,16 +32,59 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run headless tests
-        run: make test
+      - run: make ios-test-swift test-journeys-ios
 
-  app:
-    name: Build iOS app
+  core-android:
+    name: Android core + journeys (headless, no Android SDK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make android-test-unit test-journeys-android
+
+  contract:
+    name: Both cores give identical answers
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make test-contract
+
+  app-ios:
+    name: Build the iOS app
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Build for the simulator
-        run: make ios-build
+      - run: brew install xcodegen
+      - run: make ios-build
+
+  app-android:
+    name: Build the Android app + lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - run: cd android && ./gradlew --console=plain :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
