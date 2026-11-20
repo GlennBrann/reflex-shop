@@ -3,26 +3,35 @@
 # The same targets run in CI (.github/workflows/ci.yml), so "works on my machine"
 # and "works in CI" mean the same thing.
 
+# Which platform `make cli` / `make connect` drive: ios or android.
+PLATFORM ?= ios
+
+# --- iOS settings ---
 IOS_BUNDLE_ID := dev.reflexarch.shop
 IOS_LOG_PREDICATE := subsystem == "dev.reflexarch.shop"
 # Which iOS simulator to use. "booted" picks a booted one; with several booted, pass a
 # name or UDID instead, e.g.  make ios-test-sim SIM="iPhone 17"
 SIM ?= booted
-# Which platform `make cli` / `make connect` drive: ios or android.
-PLATFORM ?= ios
 
-# Android builds use the Java that ships inside Android Studio, unless you've set your own.
+# --- Android settings ---
+# Android builds use the Java that ships inside Android Studio, unless you've set your own,
+# and the Android SDK that Android Studio's setup wizard installed.
 export JAVA_HOME ?= /Applications/Android Studio.app/Contents/jbr/Contents/Home
-# ...and the Android SDK that Android Studio's setup wizard installed.
 export ANDROID_HOME ?= $(HOME)/Library/Android/sdk
 ADB := $(ANDROID_HOME)/platform-tools/adb
 EMULATOR := $(ANDROID_HOME)/emulator/emulator
 GRADLE := cd android && ./gradlew --console=plain
+ANDROID_APP_ID := dev.reflexarch.shop
+# Which emulator to boot. Defaults to the first one Android Studio created.
+AVD ?= $(shell "$(EMULATOR)" -list-avds 2>/dev/null | head -1)
+ANDROID_LOG_TAGS := ReflexShop/ViewModel:V ReflexShop/Navigation:V ReflexShop/Cart:V \
+	ReflexShop/Persistence:V ReflexShop/Network:V ReflexShop/Introspection:V
 
 .DEFAULT_GOAL := help
 .PHONY: help test cli connect test-contract \
-	ios-project ios-open ios-build ios-run ios-test-swift test-journeys-ios ios-test-sim ios-logs ios-deeplink ios-cli-build \
-	android-test-unit android-cli test-journeys-android android-test-app
+	ios-project ios-open ios-build ios-run ios-test-swift ios-cli-build test-journeys-ios ios-test-sim ios-logs ios-deeplink \
+	android-test-unit android-cli test-journeys-android android-test-app android-open android-emulator android-run \
+	android-test-emulator android-logs android-deeplink
 
 help: ## List the available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  \033[1m%-22s\033[0m %s\n", $$1, $$2}'
@@ -32,6 +41,9 @@ help: ## List the available commands
 # ---------------------------------------------------------------------------
 
 test: ios-test-swift android-test-unit test-journeys-ios test-journeys-android test-contract ## Every headless test, both platforms (no simulator or emulator). This is the PR gate.
+
+test-contract: ios-cli-build android-cli ## Both headless cores must give identical answers to one script
+	cd journeys && node --test contract.test.mjs
 
 cli: ## Drive a headless core interactively (PLATFORM=ios|android)
 ifeq ($(PLATFORM),android)
@@ -44,6 +56,7 @@ endif
 connect: ## Drive the running app interactively (PLATFORM=ios|android)
 ifeq ($(PLATFORM),android)
 	@$(MAKE) --no-print-directory android-cli
+	"$(ADB)" forward tcp:9877 tcp:9876
 	android/cli/build/install/reflex/bin/reflex --connect 9877
 else
 	cd ios/ReflexKit && swift run reflex --connect
@@ -98,18 +111,35 @@ ios-deeplink: ## Open a deep link in the simulator, e.g. make ios-deeplink URL=r
 android-test-unit: ## Kotlin unit + journey tests for the Android core (plain JVM, no Android SDK needed)
 	$(GRADLE) -Preflex.jvmOnly=true test
 
-# ---------------------------------------------------------------------------
-# Cross-platform
-# ---------------------------------------------------------------------------
-
-test-contract: ios-cli-build android-cli ## Both headless cores must give identical answers to one script
-	cd journeys && node --test contract.test.mjs
-
-android-test-app: ## Android app unit tests, debug + release builds and lint
-	$(GRADLE) :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug
-
 android-cli: ## Build the Android `reflex` CLI (android/cli/build/install/reflex/bin/reflex)
 	$(GRADLE) -q -Preflex.jvmOnly=true :cli:installDist
 
 test-journeys-android: android-cli ## Shared journeys against the headless Android core
 	cd journeys && REFLEX_PLATFORM=android node --test journeys.test.mjs
+
+android-test-app: ## Android app unit tests, debug + release builds and lint
+	$(GRADLE) :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug
+
+android-open: ## Open the Android project in Android Studio
+	open -a "Android Studio" android
+
+android-emulator: ## Boot the Android emulator and wait until it's ready (AVD=<name> to pick one)
+	@scripts/android-emulator.sh "$(EMULATOR)" "$(ADB)" "$(AVD)"
+
+android-run: ## Build the Android app, install it on the emulator and launch it
+	$(GRADLE) :app:installDebug
+	"$(ADB)" shell am start -n $(ANDROID_APP_ID)/.MainActivity
+
+android-test-emulator: android-cli ## Relaunch the Android app fresh on the emulator, then run the shared journeys against it
+	@# force-stop + reset_state: a fresh process with an empty cart. -W waits until it's up.
+	"$(ADB)" shell am force-stop $(ANDROID_APP_ID)
+	"$(ADB)" shell am start -W -n $(ANDROID_APP_ID)/.MainActivity --ez reset_state true > /dev/null \
+		|| (echo "Couldn't launch $(ANDROID_APP_ID). Install it first with: make android-run" && exit 1)
+	"$(ADB)" forward tcp:9877 tcp:9876
+	cd journeys && REFLEX_PLATFORM=android REFLEX_PORT=9877 node --test journeys.test.mjs
+
+android-logs: ## Stream the Android app's Reflex logs (Logcat, every ReflexShop/* tag)
+	"$(ADB)" logcat -v time $(ANDROID_LOG_TAGS) '*:S'
+
+android-deeplink: ## Open a deep link on the emulator, e.g. make android-deeplink URL=reflexshop://product/mug
+	"$(ADB)" shell am start -a android.intent.action.VIEW -d '$(or $(URL),reflexshop://product/tee)' $(ANDROID_APP_ID)

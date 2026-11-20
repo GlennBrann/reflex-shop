@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged into DEBUG builds only. Android needs INTERNET even for a localhost socket, and
+     only the debug socket needs a socket at all, so release builds don't ask for it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>
