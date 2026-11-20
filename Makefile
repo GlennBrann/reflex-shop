@@ -12,7 +12,7 @@ SIM ?= booted
 PLATFORM ?= ios
 
 .DEFAULT_GOAL := help
-.PHONY: help test cli connect \
+.PHONY: help test cli connect test-contract \
 	ios-project ios-open ios-build ios-run ios-test-swift test-journeys-ios ios-test-sim ios-logs ios-deeplink ios-cli-build
 
 help: ## List the available commands
@@ -47,7 +47,7 @@ ios-cli-build:
 	cd ios/ReflexKit && swift build --product reflex
 
 test-journeys-ios: ios-cli-build ## Shared journeys against the headless iOS core
-	cd journeys && REFLEX_PLATFORM=ios node --test
+	cd journeys && REFLEX_PLATFORM=ios node --test journeys.test.mjs
 
 ios-build: ios-project ## Build the iOS app for the simulator (no signing)
 	xcodebuild -project ios/App/ReflexShop.xcodeproj -scheme ReflexShop \
@@ -64,10 +64,17 @@ ios-test-sim: ios-cli-build ## Relaunch the iOS app fresh in the simulator, then
 	@# --reset-state: the app (Debug only) deletes its saved cart before loading.
 	xcrun simctl launch --terminate-running-process $(SIM) $(IOS_BUNDLE_ID) --reset-state > /dev/null \
 		|| (echo "Couldn't launch $(IOS_BUNDLE_ID) on '$(SIM)'. Install it first with: make ios-run" && exit 1)
-	cd journeys && REFLEX_PLATFORM=ios REFLEX_PORT=9876 node --test
+	cd journeys && REFLEX_PLATFORM=ios REFLEX_PORT=9876 node --test journeys.test.mjs
 
 ios-logs: ## Stream the iOS app's os.Logger output from the booted simulator
 	xcrun simctl spawn $(SIM) log stream --level debug --style compact --predicate '$(IOS_LOG_PREDICATE)'
 
 ios-deeplink: ## Open a deep link in the simulator, e.g. make ios-deeplink URL=reflexshop://product/mug
 	xcrun simctl openurl $(SIM) '$(or $(URL),reflexshop://product/tee)'
+
+# ---------------------------------------------------------------------------
+# Cross-platform
+# ---------------------------------------------------------------------------
+
+test-contract: ios-cli-build ## Both headless cores must give identical answers to one script
+	cd journeys && node --test contract.test.mjs

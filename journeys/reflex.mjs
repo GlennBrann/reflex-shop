@@ -9,27 +9,57 @@
 //
 // Both POLL for a few seconds, then fail with the last state seen. No sleeps in tests.
 //
-// Transport is picked by env var, so ONE test file runs against either:
-//   (default)          headless core:   ../ReflexKit/.build/debug/reflex --catalog <scenario>
-//   REFLEX_PORT=9876   the running iOS app in the simulator (Debug build)
+// Two environment variables pick what ONE test file runs against:
+//
+//   REFLEX_PLATFORM=ios|android   which platform's core (default ios)
+//   REFLEX_PORT=<port>            unset: spawn that platform's headless CLI with fixtures
+//                                 set:   connect to that platform's running real build
+//                                        (iOS simulator 9876, Android emulator 9877)
 
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const BINARY = path.resolve(here, '../ios/ReflexKit/.build/debug/reflex');
 const TIMEOUT_MS = 3000;
 
+/** Each platform's headless CLI, relative to this folder. */
+export const BINARIES = {
+  ios: '../ios/ReflexKit/.build/debug/reflex',
+  android: '../android/cli/build/install/reflex/bin/reflex',
+};
+
+/** How to build each platform's CLI, for "missing binary" messages. */
+export const BUILD_HINTS = {
+  ios: 'make ios-cli-build',
+  android: 'make android-cli',
+};
+
+export const PLATFORM = process.env.REFLEX_PLATFORM ?? 'ios';
+
+export function binaryPath(platform) {
+  const relative = BINARIES[platform];
+  if (!relative) throw new Error(`Unknown REFLEX_PLATFORM '${platform}'. Use one of: ${Object.keys(BINARIES).join(', ')}`);
+  return path.resolve(here, relative);
+}
+
+export function hasBinary(platform) {
+  return existsSync(binaryPath(platform));
+}
+
 export class Reflex {
-  static async launch({ catalog = 'standard' } = {}) {
+  static async launch({ catalog = 'standard', platform = PLATFORM } = {}) {
     if (process.env.REFLEX_PORT) {
       const socket = await connectWhenReady(Number(process.env.REFLEX_PORT));
       return new Reflex(socket, socket, () => socket.end());
     }
-    const child = spawn(BINARY, ['--catalog', catalog], { stdio: ['pipe', 'pipe', 'inherit'] });
+    if (!hasBinary(platform)) {
+      throw new Error(`No ${platform} CLI at ${binaryPath(platform)}. Build it first: ${BUILD_HINTS[platform]}`);
+    }
+    const child = spawn(binaryPath(platform), ['--catalog', catalog], { stdio: ['pipe', 'pipe', 'inherit'] });
     return new Reflex(child.stdout, child.stdin, () => child.kill());
   }
 
@@ -102,5 +132,22 @@ async function connectWhenReady(port, timeoutMs = 5000) {
       }
       await new Promise((r) => setTimeout(r, 100));
     }
+  }
+}
+
+/**
+ * Run a fixed list of raw command lines through a FRESH headless CLI of one platform and
+ * return the parsed responses, one per command. Always headless (ignores REFLEX_PORT),
+ * because the contract test compares two cores built from the same fixtures.
+ */
+export async function runScript(platform, scenario, commands) {
+  const child = spawn(binaryPath(platform), ['--catalog', scenario], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const app = new Reflex(child.stdout, child.stdin, () => child.kill());
+  try {
+    const responses = [];
+    for (const command of commands) responses.push(await app.send(command));
+    return responses;
+  } finally {
+    app.close();
   }
 }
