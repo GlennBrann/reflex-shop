@@ -147,7 +147,12 @@ public final class Introspector {
         case "tree": return .tree
         case "do":
             guard let action = object["action"] as? String else { return .invalid("'do' needs an 'action'") }
-            let input = object["input"].flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+            // `input` can be ANY JSON value (null, a string, an array…), not just an object.
+            // `.fragmentsAllowed` serialises all of them; without it, a non-object makes
+            // JSONSerialization raise an Objective-C exception that `try?` can't catch, and the
+            // CLI (or the app, via its debug socket) crashes. Decoding then decides: a plain
+            // action ignores the input, an input action rejects anything but the right object.
+            let input = object["input"].flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed]) }
             return .do(action, input)
         default: return .help
         }

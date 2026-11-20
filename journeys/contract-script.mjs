@@ -18,6 +18,10 @@ export const scenarios = {
     '{oops',
     '{"cmd":"do"}',
     '{"cmd":"ls"}',
+    '{"cmd":"help"}',
+    '{"cmd":"do","action":"retry","input":null}',            // plain action: a non-object input is ignored
+    '{"cmd":"do","action":"goBack","input":null}',           // not on this screen → refused (and no crash)
+    '{"cmd":"do","action":"selectProduct","input":"tee"}',   // non-object input → `expected` schema
     'do checkout',                        // not on this screen → refused with `available`
     'do selectProduct {"oops":1}',        // malformed input → `expected` schema
     'do selectProduct {"id":"nope"}',     // valid input, unknown product → no-op
@@ -27,7 +31,7 @@ export const scenarios = {
     ...increments,                        // to 10 → canIncrement false
     'do addToCart',                       // "Added 10 × Reflex Tee to cart"
     'do goBack',                          // lent by ProductsStack
-    'do selectProduct {"id":"mug"}',
+    '{"cmd":"do","action":"selectProduct","input":{"id":"mug"}}', // JSON form with an object input
     'do addToCart',
     // Deep links and tabs
     'do openURL {"url":"https://x"}',     // rejected while decoding

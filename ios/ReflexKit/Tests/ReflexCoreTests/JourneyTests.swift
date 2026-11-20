@@ -102,6 +102,23 @@ struct JourneyTests {
         #expect(rejected["ok"] as? Bool == false)
     }
 
+    /// `input` in the JSON-command form can be any JSON value. A non-object must be answered,
+    /// never crash: ignored by a plain action, rejected as invalid input by an input action.
+    @Test func jsonCommandsWithNonObjectInputAreAnsweredNotCrashed() async {
+        let app = await Driver()
+
+        let plain = await app.run(#"{"cmd":"do","action":"retry","input":null}"#)
+        #expect(plain["ok"] as? Bool == true)
+        #expect(plain["screen"] as? String == "ProductList")
+
+        let invalid = await app.run(#"{"cmd":"do","action":"selectProduct","input":"tee"}"#)
+        #expect(invalid["ok"] as? Bool == false)
+        #expect(invalid["expected"] as? [String: String] == ["id": "string"])
+
+        let valid = await app.run(#"{"cmd":"do","action":"selectProduct","input":{"id":"tee"}}"#)
+        #expect(valid["screen"] as? String == "ProductDetail")
+    }
+
     @Test func emptyCatalogTellsTheUser() async {
         let app = await Driver(.empty)
         let state = await app.run("ls")["state"] as! [String: Any]

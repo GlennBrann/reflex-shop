@@ -33,7 +33,7 @@ command against `make cli PLATFORM=ios` and match it.
 | `do <action> [json]` | Run an action, wait for its effects to finish, then answer like `ls` |
 | `tree` | Every node from the root to the focused screen |
 | `help` (or an empty line) | List the commands |
-| `{"cmd":"ls"}`, `{"cmd":"tree"}`, `{"cmd":"do","action":"…","input":{…}}` | The same commands as JSON. Any other `cmd` value answers like `help`. |
+| `{"cmd":"ls"}`, `{"cmd":"tree"}`, `{"cmd":"do","action":"…","input":{…}}` | The same commands as JSON. Any other `cmd` value answers like `help`. `input` may be any JSON value: a plain action ignores it, and an input action treats anything but the right object as invalid input. |
 
 The CLI itself (not the protocol) also accepts `exit` and `quit`, and skips blank lines.
 
