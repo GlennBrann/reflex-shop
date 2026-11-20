@@ -18,10 +18,19 @@ struct ReflexShopApp: App {
     #endif
 
     init() {
+        let cartPersistence = FileCartPersistence()
+        #if DEBUG
+        // `make test-sim` launches the app with this flag so journeys always start from
+        // a known state, the way UI tests launch a fresh app. Debug builds only.
+        if ProcessInfo.processInfo.arguments.contains("--reset-state") {
+            cartPersistence.deleteSavedCart()
+        }
+        #endif
+
         let root = AppRoot(dependencies: Dependencies(
             catalog: DemoCatalogService(),
             haptics: DeviceHaptics(),
-            cartPersistence: FileCartPersistence()
+            cartPersistence: cartPersistence
         ))
         _root = State(initialValue: root)
 

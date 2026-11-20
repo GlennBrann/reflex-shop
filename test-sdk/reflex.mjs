@@ -26,8 +26,7 @@ const TIMEOUT_MS = 3000;
 export class Reflex {
   static async launch({ catalog = 'standard' } = {}) {
     if (process.env.REFLEX_PORT) {
-      const socket = createConnection({ host: '127.0.0.1', port: Number(process.env.REFLEX_PORT) });
-      await new Promise((resolve, reject) => socket.once('connect', resolve).once('error', reject));
+      const socket = await connectWhenReady(Number(process.env.REFLEX_PORT));
       return new Reflex(socket, socket, () => socket.end());
     }
     const child = spawn(BINARY, ['--catalog', catalog], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -77,5 +76,31 @@ export class Reflex {
       await new Promise((r) => setTimeout(r, 25));
     }
     throw new Error(`${label} timed out. Last screen: ${last?.screen}\n${JSON.stringify(last?.state, null, 2)}`);
+  }
+}
+
+/**
+ * Connect to the app's debug server, retrying while it starts up.
+ * `make test-sim` relaunches the app just before the tests, so the first attempts can
+ * land before the server is listening. Poll for the condition, never a fixed sleep.
+ */
+async function connectWhenReady(port, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      return await new Promise((resolve, reject) => {
+        const socket = createConnection({ host: '127.0.0.1', port });
+        socket.once('connect', () => resolve(socket)).once('error', reject);
+      });
+    } catch (error) {
+      if (error.code !== 'ECONNREFUSED' || Date.now() >= deadline) {
+        throw new Error(
+          `Couldn't reach the app on 127.0.0.1:${port} (${error.code}).\n` +
+          `  Is Reflex Shop running in the simulator, as a Debug build?\n` +
+          `  Start it with ⌘R in Xcode or \`make run\`, or use \`make test-sim\`, which relaunches it for you.`
+        );
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
   }
 }

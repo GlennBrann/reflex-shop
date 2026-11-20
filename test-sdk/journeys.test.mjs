@@ -1,10 +1,12 @@
 // Journey tests read like transcripts of a user session.
 //
-//   node --test                      headless (milliseconds, no simulator)
-//   REFLEX_PORT=9876 node --test     against the app running in the simulator
+//   make test-journeys   headless (milliseconds, no simulator)
+//   make test-sim        against the app in the simulator
 //
-// Note: against the real app, state carries over between tests (it's one running app),
-// so the real-app run is best done on a freshly launched app.
+// Against the real app, every test shares ONE running app, so state carries over between
+// tests. `make test-sim` relaunches the app with `--reset-state` first, so a run always
+// starts on the product list with an empty cart. Each test also returns the app to the
+// product list when it's done.
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';

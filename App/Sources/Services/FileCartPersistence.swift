@@ -31,6 +31,18 @@ actor FileCartPersistence: CartPersistence {
         }
     }
 
+    /// Deletes the saved cart. Used by the Debug-only `--reset-state` launch argument.
+    nonisolated func deleteSavedCart() {
+        do {
+            try FileManager.default.removeItem(at: url)
+            Log.persistence.notice("Deleted saved cart (--reset-state)")
+        } catch CocoaError.fileNoSuchFile {
+            // Nothing saved yet. Already clean.
+        } catch {
+            Log.persistence.error("Couldn't delete saved cart: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     func save(_ lines: [CartStore.Line]) async {
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

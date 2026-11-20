@@ -59,8 +59,11 @@ make deeplink URL=reflexshop://product/mug
 ```
 
 ```bash
-make test-sim      # the Node journeys against the running app
+make test-sim      # relaunch the app fresh (empty cart), then run the Node journeys against it
 ```
+
+`make run` builds the app, installs it on the simulator and launches it, with no Xcode needed.
+With several simulators booted, choose one: `make test-sim SIM="iPhone 17"`.
 
 Run `make` on its own to list every command.
 
