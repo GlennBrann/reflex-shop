@@ -40,6 +40,12 @@ export const BUILD_HINTS = {
 
 export const PLATFORM = process.env.REFLEX_PLATFORM ?? 'ios';
 
+// The Android CLI is a JVM program. If JAVA_HOME isn't set (there may be no system Java),
+// fall back to the Java bundled with Android Studio.
+const STUDIO_JAVA = '/Applications/Android Studio.app/Contents/jbr/Contents/Home';
+const CLI_ENV = { ...process.env };
+if (!CLI_ENV.JAVA_HOME && existsSync(STUDIO_JAVA)) CLI_ENV.JAVA_HOME = STUDIO_JAVA;
+
 export function binaryPath(platform) {
   const relative = BINARIES[platform];
   if (!relative) throw new Error(`Unknown REFLEX_PLATFORM '${platform}'. Use one of: ${Object.keys(BINARIES).join(', ')}`);
@@ -59,7 +65,7 @@ export class Reflex {
     if (!hasBinary(platform)) {
       throw new Error(`No ${platform} CLI at ${binaryPath(platform)}. Build it first: ${BUILD_HINTS[platform]}`);
     }
-    const child = spawn(binaryPath(platform), ['--catalog', catalog], { stdio: ['pipe', 'pipe', 'inherit'] });
+    const child = spawn(binaryPath(platform), ['--catalog', catalog], { stdio: ['pipe', 'pipe', 'inherit'], env: CLI_ENV });
     return new Reflex(child.stdout, child.stdin, () => child.kill());
   }
 
@@ -67,13 +73,30 @@ export class Reflex {
     this.writable = writable;
     this.close = close;
     this.waiting = [];
-    createInterface({ input: readable }).on('line', (line) => this.waiting.shift()?.(JSON.parse(line)));
+    this.closed = false;
+    const lines = createInterface({ input: readable });
+    lines.on('line', (line) => {
+      const next = this.waiting.shift();
+      if (!next) return;
+      try {
+        next.resolve(JSON.parse(line));
+      } catch {
+        next.reject(new Error(`Not a JSON response: ${line}`));
+      }
+    });
+    // If the CLI exits or the app drops the connection, fail every waiting command now
+    // instead of hanging the test run forever.
+    lines.on('close', () => {
+      this.closed = true;
+      for (const next of this.waiting.splice(0)) next.reject(new Error('The CLI or app closed the connection without answering.'));
+    });
   }
 
   /** Send one raw command line, resolve with the JSON response. */
   send(command) {
-    return new Promise((resolve) => {
-      this.waiting.push(resolve);
+    if (this.closed) return Promise.reject(new Error('The CLI or app closed the connection without answering.'));
+    return new Promise((resolve, reject) => {
+      this.waiting.push({ resolve, reject });
       this.writable.write(command + '\n');
     });
   }
@@ -141,7 +164,7 @@ async function connectWhenReady(port, timeoutMs = 5000) {
  * because the contract test compares two cores built from the same fixtures.
  */
 export async function runScript(platform, scenario, commands) {
-  const child = spawn(binaryPath(platform), ['--catalog', scenario], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn(binaryPath(platform), ['--catalog', scenario], { stdio: ['pipe', 'pipe', 'inherit'], env: CLI_ENV });
   const app = new Reflex(child.stdout, child.stdin, () => child.kill());
   try {
     const responses = [];

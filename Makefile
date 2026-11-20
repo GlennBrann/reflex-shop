@@ -18,7 +18,7 @@ GRADLE := cd android && ./gradlew --console=plain
 .DEFAULT_GOAL := help
 .PHONY: help test cli connect test-contract \
 	ios-project ios-open ios-build ios-run ios-test-swift test-journeys-ios ios-test-sim ios-logs ios-deeplink ios-cli-build \
-	android-test-unit
+	android-test-unit android-cli test-journeys-android
 
 help: ## List the available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  \033[1m%-22s\033[0m %s\n", $$1, $$2}'
@@ -27,13 +27,23 @@ help: ## List the available commands
 # Both platforms
 # ---------------------------------------------------------------------------
 
-test: ios-test-swift test-journeys-ios ## Every headless test (no simulator or emulator). This is the PR gate.
+test: ios-test-swift android-test-unit test-journeys-ios test-journeys-android test-contract ## Every headless test, both platforms (no simulator or emulator). This is the PR gate.
 
 cli: ## Drive a headless core interactively (PLATFORM=ios|android)
+ifeq ($(PLATFORM),android)
+	@$(MAKE) --no-print-directory android-cli
+	android/cli/build/install/reflex/bin/reflex --pretty
+else
 	cd ios/ReflexKit && swift run reflex --pretty
+endif
 
 connect: ## Drive the running app interactively (PLATFORM=ios|android)
+ifeq ($(PLATFORM),android)
+	@$(MAKE) --no-print-directory android-cli
+	android/cli/build/install/reflex/bin/reflex --connect 9877
+else
 	cd ios/ReflexKit && swift run reflex --connect
+endif
 
 # ---------------------------------------------------------------------------
 # iOS
@@ -88,5 +98,11 @@ android-test-unit: ## Kotlin unit + journey tests for the Android core (plain JV
 # Cross-platform
 # ---------------------------------------------------------------------------
 
-test-contract: ios-cli-build ## Both headless cores must give identical answers to one script
+test-contract: ios-cli-build android-cli ## Both headless cores must give identical answers to one script
 	cd journeys && node --test contract.test.mjs
+
+android-cli: ## Build the Android `reflex` CLI (android/cli/build/install/reflex/bin/reflex)
+	$(GRADLE) -q -Preflex.jvmOnly=true :cli:installDist
+
+test-journeys-android: android-cli ## Shared journeys against the headless Android core
+	cd journeys && REFLEX_PLATFORM=android node --test journeys.test.mjs
