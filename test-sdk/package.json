@@ -1,0 +1,9 @@
+{
+  "name": "reflex-test-sdk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "test:sim": "REFLEX_PORT=9876 node --test"
+  }
+}

@@ -1,0 +1,43 @@
+# Two jobs, mirroring the Reflex testing trophy:
+#
+#   gate       Every push and PR. Headless only: unit tests plus the behaviour journeys.
+#              No simulator, so it's fast and stable. This is what blocks a merge.
+#   app        Proves the iOS app still compiles against Core.
+#
+# The simulator journeys (`make test-sim`) need a booted simulator with the app running.
+# Run them on merge to main or nightly once you have a runner set up for it.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Core + behaviour tests (headless)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run headless tests
+        run: make test
+
+  app:
+    name: Build iOS app
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build for the simulator
+        run: make build-app

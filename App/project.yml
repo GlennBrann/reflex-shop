@@ -1,0 +1,43 @@
+# Generate the Xcode project with:  make project   (or: cd App && xcodegen)
+#
+# The .xcodeproj is generated and git-ignored. Change settings HERE, not in Xcode,
+# or they'll be lost the next time the project is generated.
+name: ReflexShop
+options:
+  bundleIdPrefix: dev.reflexarch
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  ReflexKit:
+    path: ../ReflexKit
+targets:
+  ReflexShop:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    dependencies:
+      - package: ReflexKit
+        product: ReflexCore
+      - package: ReflexKit
+        product: ReflexIntrospection   # only used inside #if DEBUG
+      - package: ReflexKit
+        product: ReflexFixtures        # only used by SwiftUI previews, inside #if DEBUG
+    info:
+      path: Support/Info.plist
+      properties:
+        # Registers reflexshop:// so deep links open the app.
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.reflexarch.shop
+            CFBundleURLSchemes: [reflexshop]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.reflexarch.shop
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Reflex Shop
+        CODE_SIGN_STYLE: Automatic
