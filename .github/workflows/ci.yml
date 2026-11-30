@@ -87,5 +87,9 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: android-actions/setup-android@v3
+        with:
+          # The default also asks for the long-retired `tools` package, which current
+          # SDK managers no longer have. Gradle downloads the SDK platform it needs itself.
+          packages: platform-tools
       - uses: gradle/actions/setup-gradle@v4
       - run: make android-test-app
