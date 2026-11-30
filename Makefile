@@ -28,7 +28,7 @@ ANDROID_LOG_TAGS := ReflexShop/ViewModel:V ReflexShop/Navigation:V ReflexShop/Ca
 	ReflexShop/Persistence:V ReflexShop/Network:V ReflexShop/Introspection:V
 
 .DEFAULT_GOAL := help
-.PHONY: help test cli connect test-contract test-sdk \
+.PHONY: help test cli connect test-contract test-sdk demo \
 	ios-project ios-open ios-build ios-run ios-test-swift ios-cli-build test-journeys-ios ios-test-sim ios-logs ios-deeplink \
 	android-test-unit android-cli test-journeys-android android-test-app android-open android-emulator android-run \
 	android-test-emulator android-logs android-deeplink
@@ -48,6 +48,9 @@ test-contract: ios-cli-build android-cli ## Both headless cores must give identi
 
 test-sdk: ## Tests for the journey SDK itself
 	cd journeys && node --test sdk.test.mjs
+
+demo: ## Record the README demo GIF: the same CLI commands driving both apps (both must be running)
+	python3 scripts/record-demo.py $(SIM)
 
 cli: ## Drive a headless core interactively (PLATFORM=ios|android)
 ifeq ($(PLATFORM),android)

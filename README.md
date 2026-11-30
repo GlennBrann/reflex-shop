@@ -13,6 +13,18 @@ one script of commands to both apps and requires **identical answers**.
 > An independent learning project based on Shopify Engineering's article. It isn't
 > affiliated with or endorsed by Shopify.
 
+### See it run
+
+The same CLI commands driving both apps at once: each command goes to the iOS app in the
+simulator **and** the Android app in the emulator, and both answer identically. Nobody
+touches either screen.
+
+![The reflex CLI sending the same commands to the iOS and Android apps, which update in step](docs/images/demo.gif)
+
+<sub>[Watch as video](docs/images/demo.mp4) · Recorded with `make demo` ([`scripts/record-demo.py`](scripts/record-demo.py)), so it can be regenerated whenever the apps change.</sub>
+
+### Side by side
+
 | | Product list | Product detail | Cart |
 |---|---|---|---|
 | **iOS** (SwiftUI) | <img src="docs/images/ios-list.png" width="200" alt="iOS product list"> | <img src="docs/images/ios-detail.png" width="200" alt="iOS product detail"> | <img src="docs/images/ios-cart.png" width="200" alt="iOS cart"> |
