@@ -17,8 +17,12 @@ if [ -z "$avd" ]; then
   exit 1
 fi
 
-echo "Booting $avd…"
-nohup "$emulator" -avd "$avd" -no-snapshot-save >/dev/null 2>&1 &
+echo "Booting ${avd}…"
+# Quick Boot (the default): the emulator saves a snapshot when it closes and resumes from it
+# next time, in seconds. A cold boot every time is slow and can make System UI stop
+# responding while Android starts. Tests don't need a cold device: `reset_state` already
+# gives them a clean app.
+nohup "$emulator" -avd "$avd" >/dev/null 2>&1 &
 
 "$adb" wait-for-device
 until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
