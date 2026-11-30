@@ -65,8 +65,9 @@ make test
 ```
 
 That's every headless test for both platforms: Swift and Kotlin unit tests, the shared
-journeys against each core, and the contract test. No simulator or emulator, a few
-seconds.
+journeys against each core, and the contract test. No simulator or emulator. The tests
+themselves take seconds; with the builds it's about a minute, and the very first run takes
+a few minutes longer while it downloads dependencies and compiles both platforms.
 
 ```bash
 make cli PLATFORM=android
